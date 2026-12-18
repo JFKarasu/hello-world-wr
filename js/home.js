@@ -28,22 +28,19 @@ function inferRoleFromAccount(){
     return null; // 表示密码错误
   }
   
+  const assignedRole = demoAccounts[account] || null;
+  if (!assignedRole) return null;
+
   const rememberMe = document.getElementById('rememberMe')?.checked;
-  
   if (rememberMe) {
-    // 勾选了记住账号，保存到本地
     localStorage.setItem('savedAccount', account);
     localStorage.setItem('savedPassword', password);
-    // 同时保存一个模拟的 token/role，用于直接跳过登录页
-    localStorage.setItem('userToken', demoAccounts[account]);
   } else {
-    // 没勾选，清除本地保存的记录
     localStorage.removeItem('savedAccount');
     localStorage.removeItem('savedPassword');
-    localStorage.removeItem('userToken');
   }
-  
-  return demoAccounts[account] || null; // 如果账号不存在也返回null
+  localStorage.setItem('userToken', assignedRole);
+  return assignedRole;
 }
 
 // 页面加载时恢复保存的账号密码并自动登录
@@ -204,7 +201,11 @@ async function loadMoreMemories() {
 
 function navItem(id,label,icon){return `<button class="nav-btn ${current===id?'active':''}" onclick="go('${id}')"><span class="icon">${icon}</span><span class="label">${label}</span></button>`}
 function go(id){current=id;render()}
+function persistSession(){
+  if (role === 'owner' || role === 'partner') localStorage.setItem('userToken', role);
+}
 function render(){
+ persistSession();
  const nav=role==='owner'
  ? [navItem('home','首页','🏠'),navItem('records','记录','📝'),navItem('timeline','时间轴','⏳'),navItem('story','故事','📖'),navItem('settings','设置','⚙️')]
  : [navItem('home','首页','🏠'),navItem('timeline','时间轴','⏳'),navItem('story','故事','📖'),navItem('settings','设置','⚙️')];
@@ -237,7 +238,7 @@ function hero(){
   }
   const end = new Date(start.getFullYear() + 1, 7, 19);
   
-  const daysPassed = Math.max(0, Math.floor((now - start) / (1000 * 60 * 60 * 24)));
+  const daysPassed = Math.max(0, Math.floor((now - start) / (1000 * 60 * 60 * 24)) + 1);
   const totalDays = Math.floor((end - start) / (1000 * 60 * 60 * 24));
   // 避免天数计算出现负数或者0的问题，使用浮点数计算确保精度
   const percent = Math.min(100, Math.max(0, Math.round((daysPassed / totalDays) * 100)));
@@ -622,12 +623,24 @@ function updateChips() {
   previewContainer.innerHTML = html;
 }
 
+function christmasBanner(){
+  const cta = role === 'owner' ? '打开贺卡' : '拆开惊喜';
+  return `<a class="xmas-banner" href="christmas.html" onclick="persistSession()">
+    <div class="xmas-banner-copy">
+      <small>CHRISTMAS SURPRISE · 2026.12.25</small>
+      <strong>一封雪夜来信</strong>
+      <span>拆开信封，点亮那棵只为你亮着的圣诞树</span>
+    </div>
+    <span class="xmas-banner-cta">${cta} →</span>
+  </a>`;
+}
+
 function home(){
-if(role==='partner') return `${hero()}<div class="grid">
+if(role==='partner') return `${hero()}${christmasBanner()}<div class="grid">
 <div><div class="card"><h2>今天的信</h2><div class="sub">他今天留给你的一个瞬间</div><div style="margin-top:20px;padding:22px;background:#fff5f5;border-radius:18px;line-height:1.9">${memories.length > 0 ? memories[0].content : '今天还没有新的想念。'}</div><button class="primary" style="margin-top:15px" onclick="go('timeline')">打开完整的想念 →</button></div></div>
 <div>${recent()}</div></div>`;
 setTimeout(updateChips, 0); // 确保渲染后更新chips状态
-return `${hero()}<div class="grid"><div>${calendar()}<div class="card" style="margin-top:18px"><h2>想你小贴士</h2><p style="line-height:1.8;color:#765a60">今天不要只写“我想你”。<br>写一个让你突然想起她的具体瞬间。</p></div></div><div><div class="card"><h2>今天想她的瞬间 <span class="sub" style="float:right">记录当下</span></h2><div class="write"><input id="memory-title" type="text" placeholder="给这个瞬间起个标题..." style="width:100%; border:none; outline:none; font-size:16px; font-weight:bold; margin-bottom:10px; background:transparent; padding: 5px 0;"><textarea placeholder="今天发生了什么，让你突然想起了她？"></textarea><div id="draft-preview" style="display:flex; flex-wrap:wrap; margin-top:10px; margin-bottom:10px; min-height: 5px;"></div><div class="tools"><button id="chip-mood" class="chip" onclick="setMood()">😊 心情</button><button id="chip-image" class="chip" onclick="triggerImageUpload()">📷 图片</button><button id="chip-weather" class="chip" onclick="setWeather()">☀️ 天气</button><button id="chip-location" class="chip" onclick="setLocation()">📍 地点</button></div><div class="write-actions"><span class="sub">想你的瞬间</span><button class="primary" onclick="saveMemory()">保存今天的想念 ♥</button></div></div></div>${recent()}</div></div>`;
+return `${hero()}${christmasBanner()}<div class="grid"><div>${calendar()}<div class="card" style="margin-top:18px"><h2>想你小贴士</h2><p style="line-height:1.8;color:#765a60">今天不要只写“我想你”。<br>写一个让你突然想起她的具体瞬间。</p></div></div><div><div class="card"><h2>今天想她的瞬间 <span class="sub" style="float:right">记录当下</span></h2><div class="write"><input id="memory-title" type="text" placeholder="给这个瞬间起个标题..." style="width:100%; border:none; outline:none; font-size:16px; font-weight:bold; margin-bottom:10px; background:transparent; padding: 5px 0;"><textarea placeholder="今天发生了什么，让你突然想起了她？"></textarea><div id="draft-preview" style="display:flex; flex-wrap:wrap; margin-top:10px; margin-bottom:10px; min-height: 5px;"></div><div class="tools"><button id="chip-mood" class="chip" onclick="setMood()">😊 心情</button><button id="chip-image" class="chip" onclick="triggerImageUpload()">📷 图片</button><button id="chip-weather" class="chip" onclick="setWeather()">☀️ 天气</button><button id="chip-location" class="chip" onclick="setLocation()">📍 地点</button></div><div class="write-actions"><span class="sub">想你的瞬间</span><button class="primary" onclick="saveMemory()">保存今天的想念 ♥</button></div></div></div>${recent()}</div></div>`;
 }
 function changeMonth(offset) {
   currentCalendarDate.setMonth(currentCalendarDate.getMonth() + offset);
@@ -813,39 +826,33 @@ async function addReaction(memoryId, reactionType) {
     });
   }
 }
+function storyEvent(icon, title, desc, date, href, btn){
+  const action = href
+    ? `<a class="chip story-event-btn" href="${href}" onclick="persistSession()">${btn}</a>`
+    : '';
+  return `<div class="story-event">
+    <div class="story-event-copy">
+      <div class="story-event-title">${icon} ${title}</div>
+      <div class="story-event-desc">${desc}</div>
+    </div>
+    <div class="story-event-meta">
+      <div class="story-event-date">${date}</div>
+      ${action}
+    </div>
+  </div>`;
+}
+
 function story(){
+  const xmasBtn = role === 'owner' ? '打开贺卡' : '拆开惊喜';
   return `<div class="page-title">我们的故事</div>
   <div class="page-sub">那些只有我们知道的秘密和闪闪发光的日子。</div>
   <div class="card" style="margin-bottom:20px">
     <h2>特别的日期</h2>
-    <div style="margin-top:15px; display:flex; flex-direction:column; gap:12px;">
-      <div style="display:flex; justify-content:space-between; padding-bottom:12px; border-bottom:1px solid #f0f0f0;">
-        <div>
-          <div style="font-weight:bold; color:#d46373; font-size:15px;">🌹 七夕情人节</div>
-          <div style="font-size:13px; color:#888; margin-top:4px;">想你的365天，从今天开始</div>
-        </div>
-        <div style="color:#333; align-self:center; font-weight:bold;">2026.08.19</div>
-      </div>
-      <div style="display:flex; justify-content:space-between; padding-bottom:12px; border-bottom:1px solid #f0f0f0;">
-        <div>
-          <div style="font-weight:bold; color:#d46373; font-size:16px;">🎂 她的生日</div>
-          <div style="font-size:13px; color:#888; margin-top:4px;">为你准备的专属惊喜</div>
-        </div>
-        <div style="display:flex; align-items:center; gap:10px;">
-          <div style="color:#333; font-weight:bold; font-size:14px;">2026.07.15</div>
-          <button class="chip" style="margin:0;" onclick="window.location.href='old_index.html'">打开惊喜</button>
-        </div>
-      </div>
-      <div style="display:flex; justify-content:space-between; padding-bottom:12px; border-bottom:1px solid #f0f0f0;">
-        <div>
-          <div style="font-weight:bold; color:#d46373; font-size:16px;">🎆 除夕跨年</div>
-          <div style="font-size:13px; color:#888; margin-top:4px;">想和你一起看的新年烟花</div>
-        </div>
-        <div style="display:flex; align-items:center; gap:10px;">
-          <div style="color:#333; font-weight:bold; font-size:14px;">2026.02.16</div>
-          <button class="chip" style="margin:0;" onclick="window.location.href='fireworks.html'">看烟花</button>
-        </div>
-      </div>
+    <div class="story-events">
+      ${storyEvent('🌹', '七夕情人节', '想你的365天，从今天开始', '2026.08.19')}
+      ${storyEvent('🎂', '她的生日', '为你准备的专属惊喜', '2026.07.15', 'old_index.html', '打开惊喜')}
+      ${storyEvent('🎄', '圣诞节', '一封雪夜来信，挂在树上的想念', '2026.12.25', 'christmas.html', xmasBtn)}
+      ${storyEvent('🎆', '除夕跨年', '想和你一起看的新年烟花', '2026.02.16', 'fireworks.html', '看烟花')}
     </div>
   </div>
   <div class="card">
