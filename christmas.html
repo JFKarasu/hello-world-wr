@@ -52,6 +52,13 @@ dialog.wish-legacy-dialog[open]{position:fixed;inset:0;z-index:41;display:block;
 #browser-help p{max-width:34em;line-height:1.65}
 #book{width:min(560px,92vw);max-height:min(86dvh,720px);overflow:hidden;display:flex;flex-direction:column;background:#f3eddfef;padding:14px 20px 10px}#book::backdrop{background:#1d29366f}
 .book-top,.book-bottom{display:flex;align-items:center;justify-content:space-between;flex:none}.book-top span{font-size:10px;letter-spacing:.28em}.book-top button{font-size:24px}.book-bottom button{font-size:24px}.book-bottom button:hover,.book-top button:hover{color:#876742}
+#book #close{flex:none;min-width:48px;min-height:48px;margin:-6px -8px -6px 8px;border-radius:50%;font-size:30px;line-height:1;color:#5c4030}
+@media (pointer:coarse){
+ #book{padding:16px 16px 12px;width:min(560px,94vw)}
+ #book #close{min-width:52px;min-height:52px;margin:0;background:#ead9c3}
+ #book .book-bottom button{min-width:52px;min-height:52px}
+ #photo-zoom button{min-width:52px;min-height:52px;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));background:#0006;border-radius:50%}
+}
 #book figure{margin:4px 0 0;min-height:0;display:flex;flex-direction:column;align-items:center}
 #book figure img{display:block;width:auto;max-width:100%;height:auto;max-height:min(42dvh,380px);object-fit:contain;background:#eae2d4;cursor:zoom-in}
 #book button{-webkit-tap-highlight-color:transparent}
@@ -189,7 +196,7 @@ document.getElementById('app-back').addEventListener('click', function (e) {
 <nav id="letter-actions" class="scene-actions" hidden aria-label="来信操作"><button id="skip-wipe" type="button">直接读信</button><button id="return-tree" type="button">返回圣诞树</button></nav>
 <dialog id="accessible-letter" aria-label="完整来信"><div class="book-top"><span>A WINTER WISH</span><button id="close-letter" aria-label="关闭来信">×</button></div><article id="letter-copy" tabindex="0" aria-label="来信正文"><h1 id="letter-title"></h1><p id="letter-recipient"></p><p id="letter-body"></p><p id="letter-signature"></p></article><div class="letter-footer"><button id="letter-return-tree" type="button">返回圣诞树</button></div></dialog>
 <dialog id="audio-credits" aria-labelledby="audio-credits-title"><div class="book-top"><h2 id="audio-credits-title">声音来源与许可</h2><button id="close-audio-credits" aria-label="关闭声音来源与许可">×</button></div><ul id="audio-credit-list"></ul></dialog>
-<dialog id="book" aria-label="冬日相册"><div class="book-top"><span>THE WINTER GALLERY</span><button id="close" aria-label="关闭相册">×</button></div><figure><img id="print" alt=""><figcaption><h2 id="caption"></h2><small id="index"></small><p id="photo-blessing" hidden></p></figcaption></figure><div class="book-bottom"><button id="prev" aria-label="上一张">‹</button><button id="next" aria-label="下一张">›</button></div></dialog>
+<dialog id="book" aria-label="冬日相册"><div class="book-top"><span>THE WINTER GALLERY</span><button id="close" aria-label="关闭相册">×</button></div><figure><img id="print" alt=""><figcaption><h2 id="caption"></h2><small id="index"></small><p id="photo-blessing" hidden></p></figcaption></figure><div class="book-bottom"><button id="prev" aria-label="往前翻">‹</button><button id="next" aria-label="往后翻">›</button></div></dialog>
 <dialog id="photo-zoom" aria-label="放大查看照片"><img id="photo-zoom-img" alt=""><button id="photo-zoom-close" type="button" aria-label="关闭放大">×</button></dialog>
 </main>
 <dialog id="welcome" aria-label="雪夜来信">
@@ -2747,44 +2754,49 @@ function makePhotos(THREE,scene,{hasInitialPhotos=false,unadjustedPhotoSources=[
     const needed=new Set(list.map(photo=>photo.src));
     releaseArtworks(new Set([...needed,...objects.map(entry=>entry.src)]));
     const missing=[...needed].filter(src=>!artworks.has(src));
-    const batchSize=3;
+    const batchSize=6;
+    const hangReady=()=>{
+      if(serial!==uploadSerial)return 0;
+      const incoming=[];
+      for(const {src,name,caption} of list){
+        const asset=artworks.get(src);
+        if(!asset)continue;
+        const title=name||'照片';
+        const text=typeof caption==='string'?Array.from(caption.trim()).slice(0,PHOTO_CAPTION_LIMIT).join(''):'';
+        incoming.push({src,asset,title,text});
+      }
+      if(!incoming.length)return 0;
+      const unused=new Set(objects),matches=[];
+      function reserveMatches(compare){
+        incoming.forEach((photo,index)=>{
+          if(matches[index])return;
+          const entry=objects.find(p=>unused.has(p)&&p.src===photo.src&&compare(p,photo));
+          if(!entry)return;
+          matches[index]=entry;
+          unused.delete(entry);
+        });
+      }
+      reserveMatches((entry,photo)=>entry.item.title===photo.title&&entry.printedCaption===photo.text);
+      reserveMatches((entry,photo)=>entry.item.title===photo.title);
+      reserveMatches((entry,photo)=>entry.printedCaption===photo.text);
+      reserveMatches(()=>true);
+      const next=incoming.map(({src,asset,title,text},index)=>{
+        const blessing=text||photoBlessing(title,index);
+        const entry=matches[index]??create({title,caption:blessing},index,asset,src);
+        entry.item.title=title;
+        entry.item.caption=blessing;
+        updateCaptionStrip(entry,text);
+        return entry;
+      });
+      setObjects(next);
+      return items.length;
+    };
+    hangReady();
     for(let i=0;i<missing.length;i+=batchSize){
       await Promise.all(missing.slice(i,i+batchSize).map(async src=>artworks.set(src,await loadArtwork(src,list.length>40?640:SCENE_PHOTO_EDGE))));
       if(serial!==uploadSerial)return 0;
+      hangReady();
     }
-    const incoming=[];
-    for(const {src,name,caption} of list){
-      const asset=artworks.get(src);
-      if(!asset)continue;
-      const title=name||'照片';
-      const text=typeof caption==='string'?Array.from(caption.trim()).slice(0,PHOTO_CAPTION_LIMIT).join(''):'';
-      incoming.push({src,asset,title,text});
-    }
-    const unused=new Set(objects),matches=[];
-    function reserveMatches(compare){
-      incoming.forEach((photo,index)=>{
-        if(matches[index])return;
-        const entry=objects.find(p=>unused.has(p)&&p.src===photo.src&&compare(p,photo));
-        if(!entry)return;
-        matches[index]=entry;
-        unused.delete(entry);
-      });
-    }
-    // Reserve unchanged duplicates before assigning renamed photos to their meshes.
-    // A matching blessing also identifies a renamed duplicate when titles coincide.
-    reserveMatches((entry,photo)=>entry.item.title===photo.title&&entry.printedCaption===photo.text);
-    reserveMatches((entry,photo)=>entry.item.title===photo.title);
-    reserveMatches((entry,photo)=>entry.printedCaption===photo.text);
-    reserveMatches(()=>true);
-    const next=incoming.map(({src,asset,title,text},index)=>{
-      const blessing=text||photoBlessing(title,index);
-      const entry=matches[index]??create({title,caption:blessing},index,asset,src);
-      entry.item.title=title;
-      entry.item.caption=blessing;
-      updateCaptionStrip(entry,text);
-      return entry;
-    });
-    if(next.length)setObjects(next);else loadDefaults();
     releaseArtworks(needed);
     return items.length;
   }
@@ -4639,7 +4651,7 @@ const personal={photos:[],letter:{},style:{},music:null,audio:null,bridge:null};
 window.applyWinterPhotos=function(list){
  if(!Array.isArray(list)||!list.length)return;
  personal.photos=list;
- personal.bridge?.photos(list);
+ return personal.bridge?.photos(list);
 };
 if(Array.isArray(window.__winterMemoryPhotos)&&window.__winterMemoryPhotos.length)window.applyWinterPhotos(window.__winterMemoryPhotos);
 
@@ -4708,7 +4720,11 @@ function album(i=0,opener=canvas){
  if(photoZoom.open){photoZoomImg.src=item.url;photoZoomImg.alt=item.title;}
 }
 $('#close').onclick=()=>book.close();
-$('#prev').onclick=()=>album(galleryIndex-1);$('#next').onclick=()=>album(galleryIndex+1);
+book.addEventListener('click',e=>{
+ const r=book.getBoundingClientRect();
+ if(e.target===book||e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)book.close();
+});
+$('#prev').onclick=()=>album(galleryIndex+1);$('#next').onclick=()=>album(galleryIndex-1);
 const photoZoom=$('#photo-zoom'),photoZoomImg=$('#photo-zoom-img');
 function closePhotoZoom(){if(photoZoom.open)photoZoom.close();}
 function openPhotoZoom(){
@@ -4724,7 +4740,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&photoZoom.open){e.p
 book.addEventListener('close',()=>{closePhotoZoom();onGalleryClose();galleryOpener?.focus();galleryOpener=null});
 document.addEventListener('keydown',e=>{
  if(!book.open)return;
- const offset=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0;
+ const offset=e.key==='ArrowLeft'?1:e.key==='ArrowRight'?-1:0;
  if(offset){e.preventDefault();album(galleryIndex+offset);}
 });
 $('#close-letter').onclick=()=>letterDialog.close();
@@ -4917,9 +4933,16 @@ personal.audio.setMusic(personal.music);
 function showEnvelope(){
  const welcome=$('#welcome'),opener=$('#open-envelope'),flakes=$('.envelope-flakes');
  welcome.addEventListener('cancel',e=>e.preventDefault());
- opener.onclick=()=>{
+ opener.onclick=async()=>{
   if(entered)return;
   entered=true;
+  opener.disabled=true;
+  try{
+   if(window.__winterMemoriesReady)await Promise.race([
+    window.__winterMemoriesReady,
+    new Promise(resolve=>setTimeout(resolve,5000))
+   ]);
+  }catch(_){}
   soundtrack.requestSound();
   fullscreen.enter(undefined,false);
   const finish=()=>{
@@ -4972,7 +4995,7 @@ function launch(){
  const s=makeState(matchMedia('(prefers-reduced-motion: reduce)').matches,{touchScene});
  const letterPreview=$('#letter-preview');
  const unadjustedPhotoSources=$('#wish-data')?.dataset?.example==='true'?personal.photos.map(photo=>photo.src):[];
- const env=makeEnvironment(T,scene,{webgl2:renderer.capabilities?.isWebGL2}),fir=makeFir(T,pivot),photos=makePhotos(T,pivot,{hasInitialPhotos:personal.photos.length>0,unadjustedPhotoSources}),seq=createSleighSequence(T,scene,camera,{lowQuality:innerWidth<700,flightSeconds:s.flightSeconds,groundHeight:env.groundHeight,makeReindeer:createReindeer,maxPaperAnisotropy:renderer.capabilities?.getMaxAnisotropy?.(),maxPaperTextureSize:renderer.capabilities?.maxTextureSize,letterPreview,defaultLetterBackground});
+ const env=makeEnvironment(T,scene,{webgl2:renderer.capabilities?.isWebGL2}),fir=makeFir(T,pivot),photos=makePhotos(T,pivot,{hasInitialPhotos:true,unadjustedPhotoSources}),seq=createSleighSequence(T,scene,camera,{lowQuality:innerWidth<700,flightSeconds:s.flightSeconds,groundHeight:env.groundHeight,makeReindeer:createReindeer,maxPaperAnisotropy:renderer.capabilities?.getMaxAnisotropy?.(),maxPaperTextureSize:renderer.capabilities?.maxTextureSize,letterPreview,defaultLetterBackground});
  // A small, steady turn keeps the scene visibly live on a phone, even in reduced motion.
  const idleTurn=touchScene ? (s.reduced ? .072 : .10) : (s.reduced ? 0 : .044);
  const animatedOrbit=touchScene||!s.reduced;
@@ -5348,5 +5371,5 @@ return {};
 
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/christmas-memories.js?v=4"></script>
+<script src="js/christmas-memories.js?v=5"></script>
 </body></html>

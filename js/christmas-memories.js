@@ -75,16 +75,6 @@
     };
   }
 
-  function loadImage(src) {
-    return new Promise((resolve) => {
-      const img = new Image();
-      if (/^https?:/i.test(src)) img.crossOrigin = 'anonymous';
-      img.onload = () => resolve(img.naturalWidth ? img : null);
-      img.onerror = () => resolve(null);
-      img.src = src;
-    });
-  }
-
   function drawMemoryCard(memory, index) {
     const W = 480, H = 620, RESOLUTION = 2;
     const palette = palettes[paletteSequence[index % paletteSequence.length]];
@@ -148,20 +138,14 @@
     return canvas.toDataURL('image/jpeg', 0.86);
   }
 
-  async function toPhoto(memory, index, imageSrc) {
+  function toPhoto(memory, index, imageSrc) {
     const title = clip(memory.title || '日常想念', PHOTO_NAME_LIMIT);
     const date = memory.date_str ? String(memory.date_str) : '';
     const name = clip([date, title].filter(Boolean).join(' · '), PHOTO_NAME_LIMIT);
     const caption = clip(memory.content || '', PHOTO_CAPTION_LIMIT);
-    if (imageSrc) {
-      const photo = await loadImage(imageSrc);
-      if (photo) {
-        const item = { src: imageSrc, name, w: photo.naturalWidth, h: photo.naturalHeight };
-        if (caption) item.caption = caption;
-        return item;
-      }
-    }
-    const item = { src: drawMemoryCard(memory, index), name, w: 480, h: 620 };
+    const item = imageSrc
+      ? { src: imageSrc, name, w: 4, h: 3 }
+      : { src: drawMemoryCard(memory, index), name, w: 480, h: 620 };
     if (caption) item.caption = caption;
     return item;
   }
@@ -196,32 +180,30 @@
     try {
       const memories = await fetchMemories();
       if (!memories.length) return;
-      const jobs = [];
+      const photos = [];
       memories.forEach((memory) => {
         const images = allImages(memory);
-        if (images.length) images.forEach((src) => jobs.push({ memory, src }));
-        else jobs.push({ memory, src: '' });
+        if (images.length) images.forEach((src) => photos.push(toPhoto(memory, photos.length, src)));
+        else photos.push(toPhoto(memory, photos.length, ''));
       });
-      const photos = new Array(jobs.length);
-      let cursor = 0;
-      const workers = Array.from({ length: Math.min(6, jobs.length) }, async () => {
-        while (cursor < jobs.length) {
-          const index = cursor++;
-          const job = jobs[index];
-          photos[index] = await toPhoto(job.memory, index, job.src);
-        }
-      });
-      await Promise.all(workers);
       if (applyPhotos(photos)) return;
       const started = Date.now();
-      const timer = setInterval(() => {
-        if (applyPhotos(photos) || Date.now() - started > 12000) clearInterval(timer);
-      }, 240);
+      await new Promise((resolve) => {
+        const timer = setInterval(() => {
+          if (applyPhotos(photos) || Date.now() - started > 12000) {
+            clearInterval(timer);
+            resolve();
+          }
+        }, 120);
+      });
     } catch (err) {
       console.warn('未能把每日记录挂上圣诞树：', err);
     }
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
-  else start();
+  window.__winterMemoriesReady = document.readyState === 'loading'
+    ? new Promise((resolve) => {
+      document.addEventListener('DOMContentLoaded', () => start().then(resolve, resolve));
+    })
+    : start();
 })();
