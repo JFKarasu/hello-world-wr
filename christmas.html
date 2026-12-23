@@ -50,7 +50,7 @@ dialog:not([open]){display:none}
 dialog.wish-legacy-dialog[open]{position:fixed;inset:0;z-index:41;display:block;height:fit-content;overflow:auto}
 #browser-help{position:fixed;inset:0;z-index:50;display:grid;place-content:center;justify-items:center;padding:28px;text-align:center;background:#20242b}
 #browser-help p{max-width:34em;line-height:1.65}
-#book{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));bottom:auto;transform:translateX(-50%);margin:0;width:min(560px,calc(100vw - 20px));max-height:calc(100dvh - max(20px,env(safe-area-inset-top) + env(safe-area-inset-bottom)));overflow:hidden;flex-direction:column;background:#f3eddfef;padding:14px 20px 10px;touch-action:manipulation}#book[open]{display:flex}#book:not([open]){display:none}#book::backdrop{background:#1d29366f}
+#book{inset:0;margin:auto;width:min(560px,calc(100vw - 20px));height:max-content;max-height:min(86dvh,calc(100dvh - max(24px,env(safe-area-inset-top) + env(safe-area-inset-bottom))));overflow:hidden;flex-direction:column;background:#f3eddfef;padding:14px 20px 10px;touch-action:manipulation}#book[open]{display:flex;position:fixed;inset:0;margin:auto}#book:not([open]){display:none}#book::backdrop{background:#1d29366f}
 .book-top,.book-bottom{display:flex;align-items:center;justify-content:space-between;flex:none;position:relative;z-index:2}.book-top span{font-size:10px;letter-spacing:.28em}.book-top button{font-size:24px}.book-bottom button{font-size:24px}.book-bottom button:hover,.book-top button:hover{color:#876742}
 #book #close{flex:none;min-width:48px;min-height:48px;margin:-6px -8px -6px 8px;border-radius:50%;font-size:30px;line-height:1;color:#5c4030;touch-action:manipulation}
 #gallery-dismiss{display:none}
@@ -63,7 +63,7 @@ dialog.wish-legacy-dialog[open]{position:fixed;inset:0;z-index:41;display:block;
  #photo-zoom button{min-width:52px;min-height:52px;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));background:#0006;border-radius:50%}
 }
 @media (orientation:portrait) and (max-width:720px){
- #book{top:max(8px,env(safe-area-inset-top));width:calc(100vw - 12px);max-height:calc(100dvh - max(12px,env(safe-area-inset-top) + env(safe-area-inset-bottom)))}
+ #book{width:calc(100vw - 12px);max-height:calc(100dvh - max(24px,env(safe-area-inset-top) + env(safe-area-inset-bottom)))}
  #book figure img{max-height:min(38dvh,320px)}
 }
 body:has(:is(#book,#photo-zoom,#accessible-letter,#welcome)[open]) #app-back{visibility:hidden;pointer-events:none}
