@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#899298"><title>A Winter Wish · 雪夜来信</title><link rel="icon" href="data:,"><style>:root{font-family:Georgia,"Noto Serif SC",Songti,serif;color:#f9f2e4;background:#20242b;color-scheme:light;--ivory:#f9f2e4;--line:#fff1db58;--inset:clamp(14px,3.45vw,62px)}
-*{box-sizing:border-box}[hidden]{display:none!important}html,body,#world{margin:0;width:100%;height:100%;height:100dvh;overflow:hidden}#world{position:relative}#scene{display:block;background:#20242b;width:100%;height:100%;touch-action:none;outline-offset:-4px}
+*{box-sizing:border-box}[hidden]{display:none!important}html,body,#world{margin:0;width:100%;height:100%;height:100dvh;overflow:hidden;touch-action:none}#world{position:relative}#scene{display:block;background:#20242b;width:100%;height:100%;touch-action:none;-webkit-user-select:none;user-select:none;outline-offset:-4px}
 #letter-preview{position:absolute;top:50%;z-index:1;pointer-events:none}#letter-preview canvas{display:block;width:100%;height:100%}
 button,summary{border:0;background:none;color:inherit;font:inherit;cursor:pointer;min-height:34px}button:hover,summary:hover{color:#fffaf1}button:focus-visible,summary:focus-visible,#scene:focus-visible,#daylight:focus-visible{outline:1px solid #f4d9aa;outline-offset:4px}
 #mast{position:absolute;z-index:3;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:15px;padding:max(13px,env(safe-area-inset-top)) var(--inset) 18px;pointer-events:none;color:var(--ivory);text-shadow:0 1px 4px #151820,0 0 13px #161a22;background:linear-gradient(180deg,#14182255,transparent)}
@@ -3488,7 +3488,7 @@ function createSleighSequence(T, scene, camera, options={}) {
  const puffs=Array.from({length:brushN},()=>({u:0,v:0,at:-1e3,x:0,y:0}));let cursor=0,clock=0,prevBrush=-1e3;
  const dummy=new T.Object3D(), seeds=Array.from({length:nClump+nPowder+nMist},()=>[rand(),rand(),rand(),rand(),rand(),rand()]);
  const res=256,pixels=new Uint8Array(res*res*4),cell=new Uint8Array(res*res), paperZone=new Uint8Array(res*res);
- const maskTexture=new T.DataTexture(pixels,res,res);maskTexture.minFilter=T.LinearFilter;maskTexture.magFilter=T.LinearFilter;maskTexture.needsUpdate=true;
+ const maskTexture=new T.DataTexture(pixels,res,res);maskTexture.minFilter=T.LinearFilter;maskTexture.magFilter=T.LinearFilter;maskTexture.generateMipmaps=false;if(T.NoColorSpace)maskTexture.colorSpace=T.NoColorSpace;maskTexture.needsUpdate=true;
  let countZone=0,cleaned=0,zoneAspect=0;
  for(let i=0;i<res*res;i++)pixels[i*4+3]=255;
  const paperAspect=4/5,paperTilt=.1257,filmOverscan=1.005;
@@ -5012,8 +5012,27 @@ function launch(){
  const act=makeBellAct(orbitAt),bell=makeBell(T,camera);
  wakeHUD();
  const dial=$('#daylight'),dayText=$('#daylight-label');
- const timeOfDay=()=>{const n=100-Number(dial.value),period=n<25?'夜晚':n<74?'黄昏':'白天';dayText.value=period;dial.setAttribute('aria-valuetext',period);env.setDaylight?.(n/100)};
- dial.addEventListener('input',timeOfDay);timeOfDay();
+ let daylightManual=false;
+ function clockDaylight(now=new Date()){
+  const h=now.getHours()+now.getMinutes()/60+now.getSeconds()/3600;
+  const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+  if(h>=7.5&&h<16.5)return 1;
+  if(h>=18||h<6)return 0;
+  if(h<7.5)return ease((h-6)/1.5);
+  return 1-ease((h-16.5)/1.5);
+ }
+ const timeOfDay=()=>{
+  const n=100-Number(dial.value),period=n<25?'夜晚':n<74?'黄昏':'白天';
+  dayText.value=period;dial.setAttribute('aria-valuetext',period);env.setDaylight?.(n/100);
+ };
+ function applyClockDaylight(){
+  if(daylightManual)return;
+  dial.value=String(Math.round(100*(1-clockDaylight())));
+  timeOfDay();
+ }
+ dial.addEventListener('input',()=>{daylightManual=true;timeOfDay();});
+ applyClockDaylight();
+ setInterval(applyClockDaylight,60*1000);
  const timePanel=$('#time-control'),experience=$('#experience');timePanel.hidden=false;experience.hidden=false;
  const {audio,audioAvailable,audioCredits}=soundtrack;
  const soundPosition=new T.Vector3();
@@ -5241,10 +5260,15 @@ function launch(){
  letterDialog.addEventListener('pointercancel',()=>{dialogTap=null});
  letterDialog.addEventListener('pointerup',e=>{const tap=dialogTap;dialogTap=null;if(!tap||tap.id!==e.pointerId||!outsideDialog(e)||Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>10)return;if(window.getSelection?.()?.toString())return;returnToTree();});
  letterDialog.addEventListener('close',()=>{if(!sceneFailed&&reading())letterOpener?.focus();letterOpener=null;});
- function trace(a,b){const c=seq.trace?.(...b,...a);if(Number.isFinite(c))s.expose(c)}
+ function trace(a,b){
+  const radius=touchScene?.11:.064;
+  const c=seq.trace?.(...b,...a,radius);
+  if(Number.isFinite(c))s.expose(c);
+ }
  const clientPoint=e=>[e.clientX,e.clientY];
  const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
  function capturePointer(id){
+  if(touchScene||s.phase==='snow')return;
   try{canvas.setPointerCapture?.(id);}
   catch(error){if(error.name!=='NotFoundError')throw error;}
  }
@@ -5253,8 +5277,26 @@ function launch(){
   touch=pinch=null;
   return true;
  }
+ for(const type of ['touchstart','touchmove'])canvas.addEventListener(type,e=>{
+  if(s.phase!=='snow')return;
+  e.preventDefault();
+  const finger=e.changedTouches[0];
+  if(!finger)return;
+  const p=point(finger);
+  if(type==='touchstart'||!touch){
+   touch={id:'snow',type:'touch',client:clientPoint(finger),p,start:p,moved:false,yaw:pivot.rotation.y,previousYaw:pivot.rotation.y,previousAt:0,tree:false,letter:false};
+   trace(p,p);
+  }else{
+   trace(touch.p,p);
+   touch.p=p;
+   touch.client=clientPoint(finger);
+  }
+ },{passive:false});
+ canvas.addEventListener('touchmove',e=>{e.preventDefault()},{passive:false});
+ canvas.addEventListener('touchend',e=>{if(s.phase==='snow'&&touch?.id==='snow')touch=null},{passive:true});
+ canvas.addEventListener('touchcancel',e=>{if(s.phase==='snow'&&touch?.id==='snow')touch=null},{passive:true});
  canvas.addEventListener('pointerdown',e=>{
-  if(e.button!==0||pinch)return;
+  if((e.pointerType==='mouse'&&e.button!==0)||(e.button>0)||pinch)return;
   if(touch){
    if(e.pointerType==='touch'&&touch.type==='touch'&&canMoveTree()){
     const second=clientPoint(e);
@@ -5298,7 +5340,9 @@ function launch(){
   }
   touch.p=p;
  });
- for(const event of ['pointercancel','pointerleave','lostpointercapture'])canvas.addEventListener(event,e=>{if(!endPinch(e.pointerId)&&e.pointerId===touch?.id){touch=null;photoHold=false}});
+ canvas.addEventListener('pointerleave',e=>{if(s.phase==='snow')return;if(!endPinch(e.pointerId)&&e.pointerId===touch?.id){touch=null;photoHold=false}});
+ canvas.addEventListener('pointercancel',e=>{if(s.phase==='snow')return;if(!endPinch(e.pointerId)&&e.pointerId===touch?.id){touch=null;photoHold=false}});
+ canvas.addEventListener('lostpointercapture',e=>{if(s.phase==='snow')return;if(!endPinch(e.pointerId)&&e.pointerId===touch?.id){touch=null;photoHold=false}});
  canvas.addEventListener('wheel',e=>{
   if(!canMoveTree()||e.ctrlKey||e.metaKey)return;
   e.preventDefault();
